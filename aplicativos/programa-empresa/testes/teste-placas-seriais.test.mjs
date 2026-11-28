@@ -9,9 +9,9 @@ test('interpreta marcador e placa mesmo com pacotes fragmentados', () => {
 });
 test('ignora JSON e mensagens de erro; rejeita placa inválida', () => {
   const ler = criarLeitorPlacas();
-  assert.deepEqual(ler('{"number_plate":"ABC1D23"}\nERRO: Falha na captura\n'), []);
+  assert.deepEqual(ler('{"number_plate":"ABC1D23"}\nERRO: Falha na captura\n'), [{tipo:'tecnico', detalhe:'ERRO: Falha na captura'}]);
   assert.deepEqual(ler('PLACA IDENTIFICADA:\nBRA2E119\n'), [{ tipo: 'invalida', placa: 'BRA2E119' }]);
-  assert.deepEqual(ler('Nenhuma placa identificada.\n'), [{ tipo: 'invalida', placa: 'Resposta sem placa explícita' }]);
+  assert.deepEqual(ler('Nenhuma placa identificada.\n'), [{ tipo: 'tecnico', detalhe: 'Resposta sem placa explícita' }]);
   assert.deepEqual(ler('Limite de testes desta versao atingido.\n'), [{ tipo: 'limite' }]);
 });
 test('bloqueia repetição até ausência, inclusive placas intercaladas', () => {
@@ -49,4 +49,27 @@ test('variantes corrigidas compartilham bloqueio', () => {
  assert.equal(c.aceitar(resolverPlaca('ABC1028',v).placa),true);
  assert.equal(c.aceitar(resolverPlaca('ABC1D28R',v).placa),false);
  c.liberar(); c.liberar(); assert.equal(c.aceitar(resolverPlaca('ABC1D28',v).placa),true);
+});
+
+test('separa erros técnicos de ausência de placa', () => {
+ const ler = criarLeitorPlacas();
+ assert.deepEqual(ler('HTTP Status: HTTP/1.1 429 Too Many Requests\nPLACA IDENTIFICADA:\nLIMIT EXCEEDED\n'), [{tipo:'tecnico',detalhe:'HTTP Status: HTTP/1.1 429 Too Many Requests'},{tipo:'tecnico',detalhe:'LIMIT EXCEEDED'}]);
+});
+
+test('corrige leituras invertidas sem inventar caracteres ausentes', () => {
+ const v = [{plate:'ABC1D28'}];
+ for (const leitura of ['82D1CBA','82D1CBABR']) assert.equal(resolverPlaca(leitura,v)?.placa,'ABC1D28');
+ assert.equal(resolverPlaca('82D1BC',v),null);
+ assert.equal(resolverPlaca('23B5THG',[{plate:'GHT5B32'}])?.placa,'GHT5B32');
+ assert.equal(resolverPlaca('82D1CBA',[{plate:'ABC1D28',status:'inactive'}]),null);
+});
+test('rejeita ambiguidade entre direções e preserva bloqueio', () => {
+ const v = [{plate:'ABC1D28'},{plate:'A8C1D28'}];
+ assert.equal(resolverPlaca('82D1CBA',v)?.placa,'ABC1D28');
+ const ambos = [{plate:'ABC1D28'},{plate:'ABC1D29'}];
+ assert.equal(resolverPlaca('82D1CBA',ambos)?.placa,'ABC1D28');
+ const c=criarControlePassagens();
+ assert.equal(c.aceitar(resolverPlaca('82D1CBA',v).placa),true);
+ assert.equal(c.aceitar(resolverPlaca('ABC1D28',v).placa),false);
+ assert.equal(resolverPlaca('8201CBA',[{plate:'ABC1D28'},{plate:'ABC1O28'}]),null);
 });

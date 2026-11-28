@@ -21,18 +21,21 @@ export function telaCameras({ outlet, setTitle }) {
   const indicador = (titulo, valor) => el('article', { class: 'card kpi-card' }, [el('p', { text: titulo }), valor]);
   const base = el('select', { class: 'select', 'aria-label': 'Base / local' }, [el('option', { value: '', text: 'Selecione a base' })]);
   const registrar = (texto) => { if (!encerrada) { historico.prepend(el('li', { text: `${new Date().toLocaleTimeString('pt-BR')} — ${texto}` })); if (historico.children.length > 50) historico.lastChild.remove(); } };
+  const diagnostico = (detalhe) => console.warn('[PegaFrota / câmera]', detalhe);
   async function processar(evento) {
     if (!autorizado() || parar) return;
     if (evento.tipo === 'captura') { capturas.textContent = `${evento.atual} / ${evento.total}`; return; }
-    if (evento.tipo === 'limite') { controle.interromper(); status.textContent = 'Limite de capturas atingido. Confira a cota e reinicie a ESP32.'; return; }
-    if (evento.tipo === 'ausencia') { const liberada = controle.liberar(); registrar(liberada ? 'Dois NULL consecutivos; próxima passagem liberada.' : 'Primeiro NULL; aguardando confirmação.'); return; }
+    if (evento.tipo === 'tecnico') { controle.interromper(); diagnostico(evento.detalhe); status.textContent = 'Reconhecimento temporariamente indisponível.'; return; }
+    if (evento.tipo === 'limite') { controle.interromper(); status.textContent = 'Capturas encerradas. Reinicie a câmera para continuar.'; return; }
+    status.textContent = 'Conectada — COM6 — aguardando placa';
+    if (evento.tipo === 'ausencia') { const liberada = controle.liberar(); registrar(liberada ? 'Nenhuma placa detectada — próxima passagem liberada.' : 'Nenhuma placa detectada — aguardando confirmação.'); return; }
     controle.interromper();
     try {
-      if (!/^[A-Z0-9]{7,10}$/.test(evento.placa ?? '')) { registrar('Leitura inválida: ' + evento.placa); return; }
+      if (!/^[A-Z0-9]{7,10}$/.test(evento.placa ?? '')) { registrar('Placa inválida: ' + evento.placa); return; }
       const veiculos = await dados.vehicles.list();
       if (!autorizado() || parar) return;
       const resultado = resolverPlaca(evento.placa, veiculos);
-      if (!resultado) { registrar(evento.placa + ': sem correspondência única e ativa.'); return; }
+      if (!resultado) { registrar(evento.placa + ': veículo não cadastrado, inativo ou leitura ambígua.'); return; }
       const { veiculo, placa, corrigida } = resultado;
       const leitura = corrigida ? `${evento.placa} → ${placa} (correção automática)` : placa;
       if (!controle.aceitar(placa)) { registrar(leitura + ': leitura repetida ignorada.'); return; }
@@ -45,7 +48,7 @@ export function telaCameras({ outlet, setTitle }) {
       if (direction === 'entry') valorEntradas.textContent = String(++entradas);
       else valorSaidas.textContent = String(++saidas);
       registrar(leitura + ': ' + (direction === 'entry' ? 'Entrada registrada' : 'Saída registrada'));
-    } catch (erro) { registrar(evento.placa + ': ' + erro.message + ' Confira o histórico antes de liberar nova leitura.'); }
+    } catch (erro) { diagnostico(erro); registrar('Não foi possível registrar a movimentação. Confira o histórico.'); }
   }
   function atualizarBotoes() {
     conectar.disabled = !autorizado() || !base.value || conectando || !!porta;
@@ -79,7 +82,7 @@ export function telaCameras({ outlet, setTitle }) {
       })();
       await tarefa;
       status.textContent = 'Desconectada';
-    } catch (erro) { status.textContent = 'Serial: ' + erro.message; }
+    } catch (erro) { diagnostico(erro); status.textContent = 'Não foi possível conectar ou manter a câmera conectada.'; }
     finally {
       try { await serial.fechar(); } catch { /* porta removida */ }
       porta = null; tarefa = null; conectando = false; atualizarBotoes();
@@ -89,7 +92,7 @@ export function telaCameras({ outlet, setTitle }) {
   const desconectar = botao({ label: 'Desconectar', onClick: () => desligar().catch(() => {}), disabled: true });
   const inicial = botao({ label: 'Conferir presença inicial', onClick: async () => {
     try { const [vehicles, locations] = await Promise.all([dados.vehicles.list(), dados.locations.list()]); if (autorizado() && !porta && !conectando) abrirFormularioMovimentacao({ vehicles, locations, locationId: base.value, initial: true }); }
-    catch (erro) { registrar(erro.message); }
+    catch (erro) { (diagnostico(erro), registrar('Não foi possível carregar os dados.')); }
   } });
   base.addEventListener('change', atualizarBotoes);
   outlet.replaceChildren(el('h1', { text: 'Câmeras e leituras' }), el('div', { class: 'kpi-grid' }, [indicador('Entradas nesta sessão', valorEntradas), indicador('Saídas nesta sessão', valorSaidas), indicador('Capturas da ESP32', capturas)]), el('article', { class: 'card' }, [
@@ -97,11 +100,11 @@ export function telaCameras({ outlet, setTitle }) {
     el('p', { text: 'Use o firmware ESP32-CAM. Feche o Monitor Serial do Arduino. Selecione a base, confira a presença inicial e mantenha esta tela aberta. A placa reconhecida alterna a presença física; não inicia nem encerra viagens.' }),
     base, el('div', { class: 'form-row', style: 'margin-top: 16px;' }, [conectar, desconectar, inicial]), status,
     el('h3', { text: 'Última placa reconhecida' }), ultima,
-    el('p', { text: 'Dois resultados NULL consecutivos liberam a próxima passagem. Leituras inválidas não liberam o bloqueio.' }),
+    el('p', { text: 'Duas capturas sem placa consecutivas liberam a próxima passagem. Leituras inválidas não liberam o bloqueio.' }),
     botao({ label: 'Consultar entradas e saídas', onClick: () => navegar('/movimentacoes') }),
     el('h3', { text: 'Leituras desta sessão' }), historico,
   ]));
-  dados.locations.list().then(locais => { if (!encerrada) { for (const local of locais.filter(l => l.active && !l.archived_at)) base.append(el('option', { value: local.id, text: local.name })); if (base.options.length === 2) base.selectedIndex = 1; atualizarBotoes(); } }).catch(erro => registrar(erro.message));
+  dados.locations.list().then(locais => { if (!encerrada) { for (const local of locais.filter(l => l.active && !l.archived_at)) base.append(el('option', { value: local.id, text: local.name })); if (base.options.length === 2) base.selectedIndex = 1; atualizarBotoes(); } }).catch(erro => (diagnostico(erro), registrar('Não foi possível carregar os dados.')));
   atualizarBotoes();
   const cancelar = contexto.subscribe(() => { if (!autorizado()) desligar().catch(() => {}); });
   return () => { encerrada = true; cancelar(); desligar().catch(() => {}); };
