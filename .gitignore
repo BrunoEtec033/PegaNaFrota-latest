@@ -20,3 +20,5 @@ instaladores/
 servicos/**/compilado/
 **/__pycache__/
 pareamento-camera*.json
+
+/ESP32-CAM - Versao final TCC/
