@@ -26,6 +26,9 @@ writeFileSync(
       author: 'PegaNaFrota',
       main: 'sistema/abrir-janela.cjs',
       private: true,
+dependencies: {
+  serialport: manifesto.dependencies.serialport,
+},
     },
     null,
     2,
@@ -50,6 +53,7 @@ await build({
     directories: { app: join(programa, 'dist'), output: join(raiz, 'instaladores') },
     files: ['**/*', '!**/testes/**', '!**/*.map'],
     asar: true,
+asarUnpack: ['**/*.node'],
     npmRebuild: false,
     artifactName: 'PegaNaFrota-${version}-Instalador.${ext}',
     win: { target: 'nsis', icon: iconeAplicativo },
