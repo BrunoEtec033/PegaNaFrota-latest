@@ -163,6 +163,13 @@ export function abrirEditorVeiculo({ vehicle: veiculo, onDone: aoConcluir, onCan
       notificacao('Preencha placa, marca, modelo e combustível.', { tone: 'warning' });
       return;
     }
+    if (!editar && !/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(formulario.plate)) {
+      notificacao('Placa inválida. Informe uma placa no formato ABC1234 ou ABC1D23.', {
+        tone: 'warning',
+      });
+      return;
+    }
+
     try {
       let resultado;
       if (editar) {
