@@ -10,6 +10,7 @@ export function telaCameras({ outlet, setTitle }) {
   const empresa = contexto.companyId, usuario = contexto.userId;
   const autorizado = () => !encerrada && contexto.companyId === empresa && contexto.userId === usuario && contexto.canAll('cameras.read', 'movements.write');
   let encerrada = false, porta, tarefa, conectando = false, parar = false;
+let portaIdentificada = '';
   const controle = criarControlePassagens();
   const status = el('p', { role: 'status', text: 'Desconectada' });
   const ultima = el('p', { class: 'mono', text: '—' });
@@ -67,9 +68,9 @@ export function telaCameras({ outlet, setTitle }) {
     if (!serial) { status.textContent = 'Comunicação serial nativa indisponível.'; return; }
     controle.interromper(); conectando = true; parar = false; atualizarBotoes();
     try {
-      await serial.abrir(); porta = true;
+      portaIdentificada = await serial.abrir(); porta = true;
       if (!autorizado() || parar) return;
-      status.textContent = 'Conectada — COM6 — aguardando placa';
+      status.textContent = `Conectada — ${portaIdentificada} — aguardando placa`;
       const interpretar = criarLeitorPlacas();
       tarefa = (async () => {
         while (!parar && autorizado()) {
