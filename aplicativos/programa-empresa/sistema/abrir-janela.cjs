@@ -222,6 +222,7 @@ function criarJanela() {
   const salvo = lerEstadoJanela();
 
   janelaPrincipal = new JanelaElectron({
+	autoHideMenuBar: true,
     width: salvo?.width ?? 1280,
     height: salvo?.height ?? 800,
     x: salvo?.x,
@@ -252,6 +253,8 @@ function criarJanela() {
       backgroundThrottling: true,
     },
   });
+
+  janelaPrincipal.setMenu(null);
 
   if (salvo?.maximized) janelaPrincipal.maximize();
 
